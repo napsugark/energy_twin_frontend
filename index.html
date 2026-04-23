@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Consumption Twin — Behavioral Energy Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+/* ── RESET & BASE ────────────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --ink:#090e14;
+  --ink2:#0d1520;
+  --ink3:#111d2b;
+  --ink4:#172133;
+  --ink5:#1e2d42;
+  --wire:rgba(255,255,255,0.06);
+  --wire2:rgba(255,255,255,0.10);
+  --wire3:rgba(255,255,255,0.16);
+  --spark:#00e5bb;
+  --spark2:#00b896;
+  --spark-glow:rgba(0,229,187,0.18);
+  --spark-muted:rgba(0,229,187,0.08);
+  --amber:#f5a623;
+  --amber-dim:rgba(245,166,35,0.12);
+  --rose:#ff6b6b;
+  --rose-dim:rgba(255,107,107,0.12);
+  --slate:#8fa3bc;
+  --slate2:#5a7294;
+  --body:'IBM Plex Sans',sans-serif;
+  --mono:'IBM Plex Mono',monospace;
+  --display:'Bebas Neue',sans-serif;
+  --r:8px;
+  --r2:12px;
+}
+html{background:var(--ink);color:#c8d8e8;font-family:var(--body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+body{min-height:100vh;overflow-x:hidden;}
+button{font-family:var(--body);cursor:pointer;}
+input{font-family:var(--mono);}
+::-webkit-scrollbar{width:3px;height:3px;}
+::-webkit-scrollbar-track{background:var(--ink2);}
+::-webkit-scrollbar-thumb{background:var(--ink5);border-radius:2px;}
+
+/* ── NOISE OVERLAY ───────────────────────────────────────────────── */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  background-size:128px;opacity:.4;
+}
+
+/* ── LAYOUT ──────────────────────────────────────────────────────── */
+.app{position:relative;z-index:1;display:grid;grid-template-rows:auto 1fr;min-height:100vh;}
+
+/* ── HEADER ──────────────────────────────────────────────────────── */
+header{
+  border-bottom:1px solid var(--wire);
+  background:linear-gradient(180deg,rgba(13,21,32,0.98) 0%,rgba(9,14,20,0.95) 100%);
+  backdrop-filter:blur(12px);
+  position:sticky;top:0;z-index:100;
+}
+.header-inner{
+  max-width:1440px;margin:0 auto;
+  padding:0 32px;height:60px;
+  display:flex;align-items:center;gap:0;
+}
+.logo-block{display:flex;align-items:baseline;gap:12px;border-right:1px solid var(--wire);padding-right:28px;margin-right:28px;}
+.logo-word{font-family:var(--display);font-size:26px;letter-spacing:.04em;color:#fff;}
+.logo-word span{color:var(--spark);}
+.logo-tag{font-family:var(--mono);font-size:9px;color:var(--slate2);letter-spacing:.14em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--wire2);border-radius:3px;}
+.header-ean{flex:1;}
+.ean-selector-wrap{position:relative;display:inline-flex;align-items:center;}
+.ean-selector-label{font-family:var(--mono);font-size:9px;color:var(--slate2);letter-spacing:.12em;text-transform:uppercase;margin-right:10px;}
+.ean-select{
+  appearance:none;background:var(--ink3);border:1px solid var(--wire2);
+  border-radius:var(--r);padding:7px 36px 7px 14px;
+  color:#c8d8e8;font-family:var(--mono);font-size:12px;
+  cursor:pointer;min-width:320px;outline:none;
+  transition:border-color .2s;
+}
+.ean-select:hover,.ean-select:focus{border-color:var(--spark);}
+.ean-select-arrow{position:absolute;right:12px;pointer-events:none;color:var(--slate2);font-size:10px;}
+.header-right{display:flex;align-items:center;gap:20px;padding-left:28px;border-left:1px solid var(--wire);}
+.live-indicator{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10px;color:var(--slate2);}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--slate2);position:relative;}
+.live-dot.active{background:var(--spark);}
+.live-dot.active::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:1px solid var(--spark);animation:ping 2s ease-out infinite;opacity:0;}
+@keyframes ping{0%{transform:scale(1);opacity:.5;}100%{transform:scale(2.2);opacity:0;}}
+.timestamp{font-family:var(--mono);font-size:10px;color:var(--slate2);}
+.api-pill{
+  display:flex;align-items:center;gap:6px;
+  background:var(--ink3);border:1px solid var(--wire2);border-radius:6px;
+  padding:5px 10px;font-family:var(--mono);font-size:10px;color:var(--slate2);
+  cursor:pointer;transition:all .2s;
+}
+.api-pill:hover{border-color:var(--wire3);color:#c8d8e8;}
+
+/* ── API MODAL ───────────────────────────────────────────────────── */
+.modal-bg{
+  position:fixed;inset:0;z-index:200;
+  background:rgba(9,14,20,0.85);backdrop-filter:blur(4px);
+  display:none;align-items:center;justify-content:center;
+}
+.modal-bg.open{display:flex;}
+.modal{
+  background:var(--ink2);border:1px solid var(--wire2);border-radius:var(--r2);
+  padding:32px 36px;width:480px;max-width:90vw;
+  animation:slideUp .25s ease;
+}
+@keyframes slideUp{from{transform:translateY(12px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+.modal-title{font-family:var(--display);font-size:24px;letter-spacing:.04em;color:#fff;margin-bottom:4px;}
+.modal-sub{font-family:var(--mono);font-size:11px;color:var(--slate2);margin-bottom:24px;}
+.field-label{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--slate2);margin-bottom:6px;}
+.field-input{
+  width:100%;background:var(--ink3);border:1px solid var(--wire2);
+  border-radius:var(--r);padding:10px 14px;color:#c8d8e8;
+  font-family:var(--mono);font-size:12px;outline:none;
+  transition:border-color .2s;margin-bottom:16px;
+}
+.field-input:focus{border-color:var(--spark);}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:8px;}
+.btn{padding:9px 20px;border-radius:var(--r);font-size:13px;font-weight:500;border:1px solid;transition:all .18s;}
+.btn-ghost{background:transparent;border-color:var(--wire2);color:var(--slate);}
+.btn-ghost:hover{border-color:var(--wire3);color:#c8d8e8;}
+.btn-primary{background:var(--spark);border-color:var(--spark);color:var(--ink);font-weight:600;}
+.btn-primary:hover{background:var(--spark2);border-color:var(--spark2);}
+.modal-status{font-family:var(--mono);font-size:11px;min-height:16px;margin-top:10px;}
+.modal-status.ok{color:var(--spark);}
+.modal-status.err{color:var(--rose);}
+
+/* ── MAIN BODY ───────────────────────────────────────────────────── */
+.body-grid{
+  max-width:1440px;margin:0 auto;
+  padding:28px 32px 40px;
+  display:grid;
+  grid-template-columns:280px 1fr;
+  gap:20px;
+  align-items:start;
+}
+
+/* ── LEFT PANEL ──────────────────────────────────────────────────── */
+.left-panel{display:flex;flex-direction:column;gap:16px;position:sticky;top:80px;}
+
+.ean-card{
+  background:var(--ink2);border:1px solid var(--wire);border-radius:var(--r2);
+  padding:20px;
+  opacity:0;transform:translateY(10px);
+  transition:opacity .4s ease, transform .4s ease;
+}
+.ean-card.visible{opacity:1;transform:translateY(0);}
+
+.ean-card-label{font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--slate2);margin-bottom:10px;}
+.ean-name{font-family:var(--display);font-size:32px;letter-spacing:.02em;color:#fff;line-height:1;}
+.ean-type-tag{
+  display:inline-block;margin-top:8px;padding:3px 10px;
+  border-radius:3px;font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;
+}
+.tag-residential{background:rgba(0,229,187,.1);color:var(--spark);border:1px solid rgba(0,229,187,.2);}
+.tag-commercial{background:rgba(245,166,35,.1);color:var(--amber);border:1px solid rgba(245,166,35,.2);}
+.tag-industrial{background:rgba(255,107,107,.1);color:var(--rose);border:1px solid rgba(255,107,107,.2);}
+.tag-critical{background:rgba(167,139,250,.1);color:#a78bfa;border:1px solid rgba(167,139,250,.2);}
+
+.ean-id-mono{font-family:var(--mono);font-size:10px;color:var(--slate2);margin-top:12px;word-break:break-all;line-height:1.4;}
+
+.risk-meter{margin-top:16px;}
+.risk-meter-label{font-family:var(--mono);font-size:9px;color:var(--slate2);letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;}
+.risk-bar-track{height:4px;background:var(--ink4);border-radius:99px;overflow:hidden;}
+.risk-bar-fill{height:100%;border-radius:99px;transition:width .8s cubic-bezier(.4,0,.2,1);}
+.risk-low .risk-bar-fill{background:var(--spark);width:20%;}
+.risk-med .risk-bar-fill{background:var(--amber);width:55%;}
+.risk-high .risk-bar-fill{background:var(--rose);width:88%;}
+
+/* score ring cluster */
+.score-rings{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px;}
+.score-ring-card{background:var(--ink3);border:1px solid var(--wire);border-radius:var(--r);padding:14px;text-align:center;}
+.score-ring-card svg{display:block;margin:0 auto 6px;}
+.score-ring-val{font-family:var(--display);font-size:22px;color:#fff;}
+.score-ring-lbl{font-family:var(--mono);font-size:9px;color:var(--slate2);letter-spacing:.08em;text-transform:uppercase;}
+
+/* anomaly flag */
+.anomaly-flag{
+  display:flex;align-items:center;gap:10px;padding:12px 14px;
+  border-radius:var(--r);margin-top:4px;
+  border:1px solid;
+}
+.anomaly-flag.low{background:var(--spark-muted);border-color:rgba(0,229,187,.2);}
+.anomaly-flag.med{background:var(--amber-dim);border-color:rgba(245,166,35,.2);}
+.anomaly-flag.high{background:var(--rose-dim);border-color:rgba(255,107,107,.2);}
+.af-icon{font-size:18px;flex-shrink:0;}
+.af-body{}
+.af-count{font-family:var(--display);font-size:20px;color:#fff;line-height:1;}
+.af-label{font-family:var(--mono);font-size:9px;color:var(--slate2);letter-spacing:.08em;text-transform:uppercase;margin-top:2px;}
+
+/* ── RIGHT PANEL ─────────────────────────────────────────────────── */
+.right-panel{display:flex;flex-direction:column;gap:16px;}
+
+/* KPI strip */
+.kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
+.kpi{
+  background:var(--ink2);border:1px solid var(--wire);border-radius:var(--r2);
+  padding:18px 20px;
+  opacity:0;transform:translateY(8px);
+  transition:opacity .4s ease,transform .4s ease;
+}
+.kpi.visible{opacity:1;transform:translateY(0);}
+.kpi-label{font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--slate2);margin-bottom:10px;}
+.kpi-value{font-family:var(--display);font-size:36px;letter-spacing:.02em;color:#fff;line-height:1;}
+.kpi-unit{font-family:var(--mono);font-size:12px;color:var(--slate2);margin-left:3px;}
+.kpi-trend{font-family:var(--mono);font-size:10px;margin-top:6px;}
+.kpi-trend.pos{color:var(--spark);}
+.kpi-trend.neu{color:var(--amber);}
+.kpi-trend.neg{color:var(--rose);}
+
+/* tab strip */
+.tab-strip{
+  display:flex;gap:2px;background:var(--ink2);border:1px solid var(--wire);
+  border-radius:var(--r);padding:4px;width:fit-content;
+}
+.tab{
+  padding:8px 22px;border-radius:6px;border:none;background:none;
+  color:var(--slate);font-family:var(--mono);font-size:11px;letter-spacing:.06em;
+  cursor:pointer;transition:all .18s;
+}
+.tab.active{background:var(--ink4);color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5);}
+.tab:hover:not(.active){color:#c8d8e8;}
+
+/* panels */
+.panels{position:relative;}
+.panel{display:none;flex-direction:column;gap:16px;animation:fadeUp .3s ease;}
+.panel.active{display:flex;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+/* chart cards */
+.card{
+  background:var(--ink2);border:1px solid var(--wire);border-radius:var(--r2);
+  padding:22px 24px;
+}
+.card-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px;}
+.card-title{font-family:var(--display);font-size:19px;letter-spacing:.03em;color:#fff;}
+.card-sub{font-family:var(--mono);font-size:10px;color:var(--slate2);margin-top:3px;letter-spacing:.04em;}
+.legend{display:flex;gap:18px;flex-wrap:wrap;align-items:center;}
+.leg{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--slate2);}
+.leg-line{width:20px;height:2px;border-radius:1px;}
+.leg-box{width:10px;height:10px;border-radius:2px;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;}
+.cw{position:relative;width:100%;}
+
+/* anomaly list */
+.anm-list{display:flex;flex-direction:column;gap:8px;}
+.anm-row{
+  display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;
+  padding:13px 16px;background:var(--ink3);border:1px solid var(--wire);
+  border-radius:var(--r);border-left:3px solid;transition:background .18s;cursor:default;
+}
+.anm-row:hover{background:var(--ink4);}
+.anm-row.high{border-left-color:var(--rose);}
+.anm-row.med{border-left-color:var(--amber);}
+.anm-row.low{border-left-color:var(--spark);}
+.anm-time{font-family:var(--mono);font-size:9px;color:var(--slate2);white-space:nowrap;}
+.anm-desc{font-size:13px;color:#c8d8e8;}
+.anm-sub{font-family:var(--mono);font-size:10px;margin-top:2px;}
+.anm-sub.pos{color:var(--rose);}
+.anm-sub.neg{color:var(--spark);}
+.anm-chip{padding:3px 10px;border-radius:3px;font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;}
+.anm-chip.high{background:var(--rose-dim);color:var(--rose);}
+.anm-chip.med{background:var(--amber-dim);color:var(--amber);}
+.anm-chip.low{background:var(--spark-muted);color:var(--spark);}
+
+/* heatmap */
+.hm-wrap{overflow-x:auto;padding-bottom:4px;}
+.hm-grid{display:grid;gap:3px;}
+.hm-cell{height:24px;border-radius:3px;cursor:default;transition:opacity .15s;}
+.hm-cell:hover{outline:1px solid var(--spark);outline-offset:1px;}
+.hm-lbl{font-family:var(--mono);font-size:9px;color:var(--slate2);display:flex;align-items:center;}
+
+/* flex bars */
+.flex-list{display:flex;flex-direction:column;gap:7px;}
+.flex-row{display:grid;grid-template-columns:58px 1fr 36px;align-items:center;gap:10px;}
+.flex-lbl{font-family:var(--mono);font-size:10px;color:var(--slate2);text-align:right;}
+.flex-track{height:10px;background:var(--ink4);border-radius:99px;overflow:hidden;}
+.flex-fill{height:100%;border-radius:99px;transition:width .7s cubic-bezier(.4,0,.2,1);}
+.flex-val{font-family:var(--mono);font-size:10px;color:var(--slate2);}
+
+/* gauge */
+.gauge-block{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:200px;gap:6px;}
+.gauge-reading{font-family:var(--display);font-size:48px;letter-spacing:.02em;color:#fff;line-height:1;}
+.gauge-lbl{font-family:var(--mono);font-size:10px;color:var(--slate2);letter-spacing:.12em;text-transform:uppercase;}
+
+/* ── FOOTER ──────────────────────────────────────────────────────── */
+footer{
+  border-top:1px solid var(--wire);padding:16px 32px;
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--ink2);margin-top:20px;
+}
+.footer-left{font-family:var(--mono);font-size:10px;color:var(--slate2);}
+.footer-left span{color:var(--spark);}
+.footer-mode{
+  font-family:var(--mono);font-size:10px;padding:4px 12px;
+  border-radius:3px;border:1px solid var(--wire2);color:var(--slate2);
+}
+
+/* ── STAGGER ANIMATIONS ───────────────────────────────────────────── */
+.kpi:nth-child(1){transition-delay:.05s;}
+.kpi:nth-child(2){transition-delay:.10s;}
+.kpi:nth-child(3){transition-delay:.15s;}
+.kpi:nth-child(4){transition-delay:.20s;}
+
+/* ── RESPONSIVE ──────────────────────────────────────────────────── */
+@media(max-width:1100px){
+  .body-grid{grid-template-columns:1fr;}
+  .left-panel{position:static;display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .kpi-strip{grid-template-columns:repeat(2,1fr);}
+  .grid2,.grid3{grid-template-columns:1fr;}
+}
+@media(max-width:640px){
+  .header-inner{padding:0 16px;}
+  .body-grid{padding:16px;}
+  .kpi-strip{grid-template-columns:1fr 1fr;}
+  .ean-select{min-width:200px;}
+  .left-panel{grid-template-columns:1fr;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ── HEADER ─────────────────────────────────────────────────────── -->
+<header>
+  <div class="header-inner">
+    <div class="logo-block">
+      <div class="logo-word"><span>C</span>TWIN</div>
+      <div class="logo-tag">v0.1 · PoC</div>
+    </div>
+    <div class="header-ean">
+      <div class="ean-selector-wrap">
+        <span class="ean-selector-label">Connection point</span>
+        <select class="ean-select" id="eanSelect"></select>
+        <span class="ean-select-arrow">▾</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="live-indicator">
+        <div class="live-dot active" id="liveDot"></div>
+        <span id="liveLabel">DEMO MODE</span>
+      </div>
+      <div class="timestamp" id="clock"></div>
+      <div class="api-pill" id="apiPillBtn">⚙ API</div>
+    </div>
+  </div>
+</header>
+
+<!-- ── API MODAL ──────────────────────────────────────────────────── -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <div class="modal-title">Connect to Backend</div>
+    <div class="modal-sub">Point to your Azure Container App API endpoint</div>
+    <div class="field-label">Base URL</div>
+    <input class="field-input" id="apiUrlInput" type="text" placeholder="https://consumption-twin.azurecontainerapps.io"/>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="modalCancel">Cancel</button>
+      <button class="btn btn-primary" id="modalConnect">Connect</button>
+    </div>
+    <div class="modal-status" id="modalStatus"></div>
+  </div>
+</div>
+
+<!-- ── BODY ───────────────────────────────────────────────────────── -->
+<div class="body-grid">
+
+  <!-- LEFT -->
+  <aside class="left-panel">
+    <div class="ean-card" id="eanCard">
+      <div class="ean-card-label">Behavioral profile</div>
+      <div class="ean-name" id="lcName">—</div>
+      <div id="lcTag"></div>
+      <div class="ean-id-mono" id="lcId">—</div>
+      <div class="risk-meter" id="lcRisk">
+        <div class="risk-meter-label"><span>IMBALANCE RISK</span><span id="lcRiskLabel">—</span></div>
+        <div class="risk-bar-track"><div class="risk-bar-fill"></div></div>
+      </div>
+      <div class="score-rings" id="lcRings"></div>
+      <div class="anomaly-flag" id="lcAnomalyFlag"></div>
+    </div>
+  </aside>
+
+  <!-- RIGHT -->
+  <div class="right-panel">
+
+    <div class="kpi-strip" id="kpiStrip"></div>
+
+    <div class="tab-strip">
+      <button class="tab active" data-tab="forecast">Forecast</button>
+      <button class="tab" data-tab="anomalies">Anomalies</button>
+      <button class="tab" data-tab="profile">Load Profile</button>
+      <button class="tab" data-tab="flexibility">Flexibility</button>
+    </div>
+
+    <div class="panels">
+
+      <!-- FORECAST -->
+      <div class="panel active" id="panel-forecast">
+        <div class="card">
+          <div class="card-top">
+            <div>
+              <div class="card-title">48-Hour Forecast</div>
+              <div class="card-sub">Predicted consumption · 90% confidence interval</div>
+            </div>
+            <div class="legend">
+              <div class="leg"><div class="leg-line" style="background:var(--spark);"></div>Actual</div>
+              <div class="leg"><div class="leg-line" style="background:#a78bfa;border-top:1px dashed #a78bfa;"></div>Forecast</div>
+              <div class="leg"><div class="leg-box" style="background:rgba(167,139,250,0.18);"></div>Confidence</div>
+            </div>
+          </div>
+          <div class="cw" style="height:260px"><canvas id="cForecast" role="img" aria-label="48-hour energy forecast with confidence band">Forecast</canvas></div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <div class="card-top">
+              <div><div class="card-title">30-Day History</div><div class="card-sub">Actual vs baseline · daily kWh</div></div>
+            </div>
+            <div class="cw" style="height:180px"><canvas id="cHistory" role="img" aria-label="30-day actual vs baseline">History</canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-top">
+              <div><div class="card-title">Imbalance Exposure</div><div class="card-sub">Forecast error distribution</div></div>
+            </div>
+            <div class="cw" style="height:180px"><canvas id="cImbalance" role="img" aria-label="Imbalance exposure distribution">Imbalance</canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ANOMALIES -->
+      <div class="panel" id="panel-anomalies">
+        <div class="card">
+          <div class="card-top">
+            <div><div class="card-title">Deviation Timeline</div><div class="card-sub">30-day deviation score · red = anomaly detected</div></div>
+            <div class="legend">
+              <div class="leg"><div class="leg-box" style="background:rgba(96,165,250,0.45);"></div>Normal</div>
+              <div class="leg"><div class="leg-box" style="background:rgba(255,107,107,0.7);"></div>Anomaly</div>
+            </div>
+          </div>
+          <div class="cw" style="height:200px"><canvas id="cAnomaly" role="img" aria-label="Anomaly deviation timeline">Anomaly</canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-top"><div><div class="card-title">Detected Events</div><div class="card-sub">Ordered by severity</div></div></div>
+          <div class="anm-list" id="anomalyList"></div>
+        </div>
+      </div>
+
+      <!-- PROFILE -->
+      <div class="panel" id="panel-profile">
+        <div class="grid2">
+          <div class="card">
+            <div class="card-top">
+              <div><div class="card-title">Hourly Pattern</div><div class="card-sub">Avg load by hour</div></div>
+              <div class="legend">
+                <div class="leg"><div class="leg-line" style="background:var(--spark);"></div>Weekday</div>
+                <div class="leg"><div class="leg-line" style="background:var(--amber);"></div>Weekend</div>
+              </div>
+            </div>
+            <div class="cw" style="height:210px"><canvas id="cProfile" role="img" aria-label="Hourly load profile">Profile</canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-top"><div><div class="card-title">Load Composition</div><div class="card-sub">Behavioural breakdown</div></div></div>
+            <div class="cw" style="height:210px"><canvas id="cPie" role="img" aria-label="Load composition donut">Composition</canvas></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-top"><div><div class="card-title">Consumption Heatmap</div><div class="card-sub">Hour of day × day of week</div></div></div>
+          <div class="hm-wrap" id="hmWrap"></div>
+        </div>
+      </div>
+
+      <!-- FLEXIBILITY -->
+      <div class="panel" id="panel-flexibility">
+        <div class="grid2">
+          <div class="card">
+            <div class="card-top"><div><div class="card-title">Flexibility Trend</div><div class="card-sub">14-day rolling score (0–100)</div></div></div>
+            <div class="cw" style="height:200px"><canvas id="cFlex" role="img" aria-label="Flexibility score trend">Flex</canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-top"><div><div class="card-title">Predictability Index</div><div class="card-sub">Pattern regularity score</div></div></div>
+            <div class="gauge-block" id="gaugeBlock"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-top"><div><div class="card-title">Flexibility by Hour</div><div class="card-sub">Estimated shiftable load window</div></div></div>
+          <div class="flex-list" id="flexList"></div>
+        </div>
+      </div>
+
+    </div><!-- /panels -->
+  </div><!-- /right -->
+</div><!-- /body-grid -->
+
+<footer>
+  <div class="footer-left">CTWIN · <span>Consumption Twin</span> · Behavioral Energy Intelligence Platform</div>
+  <div class="footer-mode" id="footerMode">● DEMO DATA</div>
+</footer>
+
+</div><!-- /app -->
+
+<script>
+// ── DATA ─────────────────────────────────────────────────────────────────────
+const EANS=[
+  {id:'EAN871687300012345671',label:'Amstelpark Residence',name:'Amstelpark',type:'residential',risk:'low',flex:67,pred:82,anomalies:2,avg:12.4,bs:12},
+  {id:'EAN871687300098765432',label:'Keizersgracht Office HQ',name:'Keizersgracht',type:'commercial',risk:'med',flex:43,pred:74,anomalies:5,avg:84.7,bs:85},
+  {id:'EAN871687300055544433',label:'Westpoort Industrial A',name:'Westpoort',type:'industrial',risk:'high',flex:28,pred:61,anomalies:8,avg:347.2,bs:340},
+  {id:'EAN871687300011122233',label:'Jordaan Residence',name:'Jordaan',type:'residential',risk:'low',flex:79,pred:89,anomalies:1,avg:9.1,bs:9},
+  {id:'EAN871687300077788899',label:'Schiphol Logistics Hub',name:'Schiphol Log.',type:'industrial',risk:'med',flex:51,pred:71,anomalies:4,avg:218.5,bs:215},
+  {id:'EAN871687300033322211',label:'Kalverstraat Retail',name:'Kalverstraat',type:'commercial',risk:'low',flex:62,pred:78,anomalies:3,avg:41.3,bs:40},
+  {id:'EAN871687300066655544',label:'AMC Hospital Campus',name:'AMC Hospital',type:'critical',risk:'high',flex:19,pred:91,anomalies:6,avg:892.4,bs:890},
+  {id:'EAN871687300044433322',label:'De Pijp Residence',name:'De Pijp',type:'residential',risk:'low',flex:73,pred:85,anomalies:2,avg:11.8,bs:12},
+  {id:'EAN871687300099988877',label:'AMS-IX Data Centre',name:'AMS-IX',type:'industrial',risk:'med',flex:35,pred:93,anomalies:3,avg:1240.0,bs:1240},
+  {id:'EAN871687300022211100',label:'Zuidas Business School',name:'Zuidas School',type:'commercial',risk:'low',flex:58,pred:76,anomalies:2,avg:56.9,bs:57},
+];
+
+const ANML={
+  residential:[
+    {sev:'med',desc:'Off-peak spike detected — possible appliance fault',dev:'+148%'},
+    {sev:'med',desc:'Midday consumption gap below threshold',dev:'-62%'},
+    {sev:'low',desc:'Weekend deviation from learned pattern',dev:'+55%'},
+  ],
+  commercial:[
+    {sev:'high',desc:'Peak demand surge — HVAC fault suspected',dev:'+220%'},
+    {sev:'high',desc:'After-hours load not ramping down',dev:'+180%'},
+    {sev:'med',desc:'Unusual weekend consumption detected',dev:'+95%'},
+    {sev:'med',desc:'Morning ramp delayed by 2 hours',dev:'-40%'},
+    {sev:'low',desc:'Lunchtime consumption dip absent',dev:'+30%'},
+  ],
+  industrial:[
+    {sev:'high',desc:'Unexpected overnight process load',dev:'+310%'},
+    {sev:'high',desc:'Sudden demand drop — production halt',dev:'-85%'},
+    {sev:'high',desc:'Compressor cycle fault — extreme peak',dev:'+420%'},
+    {sev:'med',desc:'Shift pattern mismatch vs baseline',dev:'+78%'},
+    {sev:'med',desc:'Idle-state overconsumption',dev:'+65%'},
+    {sev:'low',desc:'Minor ramp irregularity',dev:'+22%'},
+    {sev:'med',desc:'Evening consumption 3× expected',dev:'+198%'},
+    {sev:'high',desc:'Grid return anomaly — possible export',dev:'-120%'},
+  ],
+  critical:[
+    {sev:'high',desc:'Critical systems demand spike',dev:'+190%'},
+    {sev:'high',desc:'Night-time baseline significantly elevated',dev:'+145%'},
+    {sev:'med',desc:'Deviation vs same-weekday baseline',dev:'+70%'},
+    {sev:'med',desc:'Surgical wing load profile irregular',dev:'+88%'},
+    {sev:'low',desc:'HVAC scheduling offset detected',dev:'+32%'},
+    {sev:'high',desc:'Emergency generator test — unannounced',dev:'+260%'},
+  ],
+};
+
+function sr(seed){let x=Math.sin(seed+1)*10000;return x-Math.floor(x);}
+
+function genData(ean){
+  const s=ean.id.charCodeAt(10)+ean.id.charCodeAt(14);
+  const bs=ean.bs;
+  const now=new Date('2026-04-23T12:00:00');
+
+  // forecast
+  const fcL=[],act=[],fcast=[],lo=[],hi=[];
+  for(let i=-24;i<=48;i++){
+    const t=new Date(now);t.setHours(t.getHours()+i);
+    const h=t.getHours();
+    const base=bs*(0.45+0.8*Math.sin((h-6)*Math.PI/16)+0.1*Math.sin((h-14)*Math.PI/9));
+    const n=(sr(i*7+s)-.5)*bs*.18;
+    fcL.push(i===0?'NOW':i<0?`-${Math.abs(i)}h`:`+${i}h`);
+    if(i<=0){act.push(+(base+n).toFixed(2));fcast.push(null);lo.push(null);hi.push(null);}
+    else{const p=+(base+n*.4).toFixed(2);const sp=bs*(.1+.07*sr(i+s));act.push(null);fcast.push(p);lo.push(+(p-sp).toFixed(2));hi.push(+(p+sp).toFixed(2));}
+  }
+
+  // history
+  const hL=[],hA=[],hB=[];
+  for(let i=29;i>=0;i--){
+    const dt=new Date('2026-04-23');dt.setDate(dt.getDate()-i);
+    hL.push(dt.toLocaleDateString('en-GB',{day:'numeric',month:'short'}));
+    const base=bs*24*.58;hA.push(+(base*(.82+sr(i*11+s)*.38)).toFixed(0));hB.push(+base.toFixed(0));
+  }
+
+  // imbalance
+  const iL=[],iD=[];
+  for(let b=-5;b<=5;b++){
+    iL.push(`${b>0?'+':''}${b}`);
+    iD.push(Math.max(0,+(40*Math.exp(-b*b*.35)+sr(b*13+s)*6).toFixed(1)));
+  }
+
+  // anomaly timeline
+  const dL=[],dD=[],dC=[];
+  const aDays=Array.from({length:ean.anomalies},(_,k)=>Math.round(sr(k*7+s)*26));
+  for(let i=29;i>=0;i--){
+    const dt=new Date('2026-04-23');dt.setDate(dt.getDate()-i);
+    dL.push(dt.toLocaleDateString('en-GB',{day:'numeric',month:'short'}));
+    const isA=aDays.some(d=>Math.abs(d-(29-i))<1);
+    const v=isA?(70+sr(i*3+s)*90):(4+sr(i*9+s)*28);
+    dD.push(+v.toFixed(1));
+    dC.push(v>60?'rgba(255,107,107,0.75)':'rgba(96,165,250,0.38)');
+  }
+
+  // anomaly events
+  const tpls=ANML[ean.type]||ANML.commercial;
+  const evts=[];
+  const ago=[2,5,9,13,17,22,26,30];
+  for(let k=0;k<ean.anomalies;k++){
+    const tpl=tpls[k%tpls.length];
+    const dt=new Date('2026-04-23');dt.setDate(dt.getDate()-ago[k]);
+    const hr=Math.floor(sr(k*11+s)*23);
+    evts.push({...tpl,time:`${dt.toLocaleDateString('en-GB',{day:'numeric',month:'short',weekday:'short'})}, ${String(hr).padStart(2,'0')}:${sr(k*3+s)>.5?'30':'00'}`});
+  }
+  evts.sort((a,b)=>({high:0,med:1,low:2}[a.sev]-{high:0,med:1,low:2}[b.sev]));
+
+  // profile
+  const pL=Array.from({length:24},(_,i)=>`${i}h`);
+  const wd=pL.map((_,h)=>+(bs*(.42+.88*Math.sin((h-6)*Math.PI/18))+sr(h*5+s)*bs*.08).toFixed(2));
+  const we=pL.map((_,h)=>+(bs*(.32+.56*Math.sin((h-9)*Math.PI/17))+sr(h*3+s+99)*bs*.06).toFixed(2));
+
+  // pie
+  const pieMap={residential:[40,25,25,10],commercial:[35,30,28,7],industrial:[50,20,25,5],critical:[60,10,25,5]};
+  const pie=pieMap[ean.type]||pieMap.commercial;
+
+  // heatmap 7×24
+  const hm=[];
+  for(let d=0;d<7;d++){hm.push(Array.from({length:24},(_,h)=>+((d<5?wd[h]:we[h])*(0.88+sr(d*24+h+s)*.24)).toFixed(2)));}
+
+  // flex
+  const fxL=[],fxS=[];
+  for(let i=13;i>=0;i--){
+    const dt=new Date('2026-04-23');dt.setDate(dt.getDate()-i);
+    fxL.push(dt.toLocaleDateString('en-GB',{day:'numeric',month:'short'}));
+    fxS.push(Math.min(100,Math.max(0,Math.round(ean.flex+sr(i*9+s)*22-11))));
+  }
+  const fxH=Array.from({length:8},(_,i)=>Math.round(ean.flex*(.55+.7*Math.sin((i-1)*Math.PI/7))));
+
+  return{fcL,act,fcast,lo,hi,hL,hA,hB,iL,iD,dL,dD,dC,evts,pL,wd,we,pie,hm,fxL,fxS,fxH};
+}
+
+// ── CHART DEFAULTS ────────────────────────────────────────────────────────────
+Chart.defaults.color='#5a7294';
+Chart.defaults.font.family='IBM Plex Mono';
+Chart.defaults.font.size=10;
+const GRID_STYLE={color:'rgba(255,255,255,0.045)'};
+const TICK_STYLE={color:'#5a7294',font:{family:'IBM Plex Mono',size:10}};
+function baseOpts(extra={}){
+  return{responsive:true,maintainAspectRatio:false,animation:{duration:500},
+    plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,
+      backgroundColor:'#0d1520',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,
+      titleColor:'#5a7294',bodyColor:'#c8d8e8',
+      titleFont:{family:'IBM Plex Mono',size:10},bodyFont:{family:'IBM Plex Mono',size:11},
+      padding:10}},...extra};
+}
+
+const charts={};
+function destroyAll(){Object.values(charts).forEach(c=>{try{c.destroy();}catch(e){}});Object.keys(charts).forEach(k=>delete charts[k]);}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+function renderLeft(ean){
+  const card=document.getElementById('eanCard');
+  card.classList.remove('visible');
+  document.getElementById('lcName').textContent=ean.name;
+  const tagMap={residential:'RESIDENTIAL',commercial:'COMMERCIAL',industrial:'INDUSTRIAL',critical:'CRITICAL'};
+  document.getElementById('lcTag').innerHTML=`<span class="ean-type-tag tag-${ean.type}">${tagMap[ean.type]}</span>`;
+  document.getElementById('lcId').textContent=ean.id;
+  const riskEl=document.getElementById('lcRisk');
+  riskEl.className='risk-meter risk-'+ean.risk;
+  document.getElementById('lcRiskLabel').textContent=ean.risk==='low'?'LOW':ean.risk==='med'?'MEDIUM':'HIGH';
+
+  // score rings
+  const rings=[{val:ean.flex,lbl:'Flexibility',color:'#00e5bb'},{val:ean.pred,lbl:'Predictability',color:'#a78bfa'}];
+  document.getElementById('lcRings').innerHTML=rings.map(r=>{
+    const pct=r.val/100;const rad=28;const circ=2*Math.PI*rad;const arc=circ*.75;
+    const off=arc*(1-pct);
+    return`<div class="score-ring-card">
+      <svg width="70" height="70" viewBox="0 0 70 70">
+        <circle cx="35" cy="35" r="${rad}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="5" stroke-dasharray="${arc}" stroke-dashoffset="0" transform="rotate(135 35 35)"/>
+        <circle cx="35" cy="35" r="${rad}" fill="none" stroke="${r.color}" stroke-width="5" stroke-dasharray="${arc}" stroke-dashoffset="${off}" stroke-linecap="round" transform="rotate(135 35 35)"/>
+        <text x="35" y="40" text-anchor="middle" fill="${r.color}" font-family="Bebas Neue" font-size="18">${r.val}</text>
+      </svg>
+      <div class="score-ring-val" style="color:${r.color}">${r.val}</div>
+      <div class="score-ring-lbl">${r.lbl}</div>
+    </div>`;
+  }).join('');
+
+  const flagCls=ean.anomalies<=2?'low':ean.anomalies<=5?'med':'high';
+  const flagIcon=ean.anomalies<=2?'✓':ean.anomalies<=5?'⚠':'⚡';
+  document.getElementById('lcAnomalyFlag').className='anomaly-flag '+flagCls;
+  document.getElementById('lcAnomalyFlag').innerHTML=`
+    <div class="af-icon">${flagIcon}</div>
+    <div class="af-body"><div class="af-count">${ean.anomalies}</div><div class="af-label">anomalies / 30 days</div></div>`;
+
+  requestAnimationFrame(()=>card.classList.add('visible'));
+}
+
+function renderKPIs(ean){
+  const strip=document.getElementById('kpiStrip');
+  const kpis=[
+    {lbl:'Avg Daily Load',val:ean.avg,unit:'kWh',trend:ean.risk==='low'?'pos':ean.risk==='med'?'neu':'neg',trendTxt:ean.risk==='low'?'↑ stable baseline':ean.risk==='med'?'→ moderate variance':'↓ high variance'},
+    {lbl:'Flexibility Score',val:ean.flex,unit:'/ 100',trend:ean.flex>60?'pos':ean.flex>40?'neu':'neg',trendTxt:ean.flex>60?'↑ high potential':ean.flex>40?'→ moderate':'↓ limited'},
+    {lbl:'Predictability',val:ean.pred+'%',unit:'',trend:ean.pred>80?'pos':ean.pred>70?'neu':'neg',trendTxt:ean.pred>80?'↑ highly regular':ean.pred>70?'→ moderate':'↓ irregular'},
+    {lbl:'Anomaly Count',val:ean.anomalies,unit:'events',trend:ean.anomalies<=2?'pos':ean.anomalies<=5?'neu':'neg',trendTxt:ean.anomalies<=2?'↑ within normal':ean.anomalies<=5?'→ elevated':'↓ high — review'},
+  ];
+  strip.innerHTML=kpis.map((k,i)=>`
+    <div class="kpi" id="kpi${i}">
+      <div class="kpi-label">${k.lbl}</div>
+      <div class="kpi-value">${k.val}<span class="kpi-unit">${k.unit}</span></div>
+      <div class="kpi-trend ${k.trend}">${k.trendTxt}</div>
+    </div>`).join('');
+  requestAnimationFrame(()=>{
+    document.querySelectorAll('.kpi').forEach((el,i)=>setTimeout(()=>el.classList.add('visible'),i*60));
+  });
+}
+
+function renderForecast(d){
+  charts.fc=new Chart(document.getElementById('cForecast'),{type:'line',data:{labels:d.fcL,datasets:[
+    {label:'CI upper',data:d.hi,fill:'+1',borderWidth:0,pointRadius:0,backgroundColor:'rgba(167,139,250,0.14)',tension:0.4},
+    {label:'CI lower',data:d.lo,fill:false,borderWidth:0,pointRadius:0,tension:0.4},
+    {label:'Forecast',data:d.fcast,borderColor:'#a78bfa',borderWidth:1.5,borderDash:[5,3],pointRadius:0,fill:false,tension:0.4},
+    {label:'Actual',data:d.act,borderColor:'#00e5bb',borderWidth:2,pointRadius:0,fill:false,tension:0.3},
+  ]},options:baseOpts({scales:{x:{ticks:{...TICK_STYLE,maxTicksLimit:14},grid:GRID_STYLE},y:{ticks:TICK_STYLE,grid:GRID_STYLE}}})});
+
+  charts.hist=new Chart(document.getElementById('cHistory'),{type:'bar',data:{labels:d.hL,datasets:[
+    {label:'Actual',data:d.hA,backgroundColor:'rgba(0,229,187,0.55)',borderRadius:3,barPercentage:.65},
+    {label:'Baseline',data:d.hB,backgroundColor:'rgba(255,255,255,0.07)',borderRadius:3,barPercentage:.65},
+  ]},options:baseOpts({scales:{x:{ticks:{...TICK_STYLE,maxTicksLimit:8},grid:{display:false}},y:{ticks:TICK_STYLE,grid:GRID_STYLE}}})});
+
+  charts.imb=new Chart(document.getElementById('cImbalance'),{type:'bar',data:{labels:d.iL,datasets:[
+    {label:'Frequency',data:d.iD,backgroundColor:d.iD.map((_,i)=>i<5?'rgba(96,165,250,0.45)':i===5?'rgba(0,229,187,0.65)':'rgba(255,107,107,0.45)'),borderRadius:3},
+  ]},options:baseOpts({scales:{x:{ticks:TICK_STYLE,grid:{display:false}},y:{ticks:TICK_STYLE,grid:GRID_STYLE}}})});
+}
+
+function renderAnomalies(d,ean){
+  charts.dev=new Chart(document.getElementById('cAnomaly'),{type:'bar',data:{labels:d.dL,datasets:[
+    {label:'Deviation',data:d.dD,backgroundColor:d.dC,borderRadius:3,barPercentage:.8},
+  ]},options:baseOpts({scales:{x:{ticks:{...TICK_STYLE,maxTicksLimit:10},grid:{display:false}},y:{ticks:TICK_STYLE,grid:GRID_STYLE}}})});
+
+  document.getElementById('anomalyList').innerHTML=d.evts.map(a=>`
+    <div class="anm-row ${a.sev}">
+      <div class="anm-time">${a.time}</div>
+      <div><div class="anm-desc">${a.desc}</div><div class="anm-sub ${a.dev.startsWith('+')?'pos':'neg'}">${a.dev} vs expected baseline</div></div>
+      <div class="anm-chip ${a.sev}">${a.sev.toUpperCase()}</div>
+    </div>`).join('');
+}
+
+function renderProfile(d,ean){
+  charts.prof=new Chart(document.getElementById('cProfile'),{type:'line',data:{labels:d.pL,datasets:[
+    {label:'Weekday',data:d.wd,borderColor:'#00e5bb',backgroundColor:'rgba(0,229,187,0.06)',fill:true,tension:0.4,pointRadius:0,borderWidth:2},
+    {label:'Weekend',data:d.we,borderColor:'#f5a623',backgroundColor:'rgba(245,166,35,0.04)',fill:true,tension:0.4,pointRadius:0,borderWidth:2,borderDash:[4,2]},
+  ]},options:baseOpts({scales:{x:{ticks:{...TICK_STYLE,maxTicksLimit:12},grid:GRID_STYLE},y:{ticks:TICK_STYLE,grid:GRID_STYLE}}})});
+
+  const pColors=['#00e5bb','#a78bfa','#f5a623','#60a5fa'];
+  const pLabels=['Base load','Flexible load','Peak demand','Overnight'];
+  charts.pie=new Chart(document.getElementById('cPie'),{type:'doughnut',data:{labels:pLabels,datasets:[
+    {data:d.pie,backgroundColor:pColors,borderWidth:0,hoverOffset:8},
+  ]},options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{display:true,position:'right',labels:{color:'#8fa3bc',font:{family:'IBM Plex Mono',size:10},boxWidth:10,padding:14}}}}});
+
+  // heatmap
+  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const mx=ean.bs*1.6;
+  let html='<div class="hm-grid" style="grid-template-columns:34px repeat(24,1fr);min-width:580px;gap:3px;">';
+  html+='<div></div>';
+  for(let h=0;h<24;h++)html+=`<div class="hm-lbl" style="justify-content:center;font-size:8px;">${h}</div>`;
+  days.forEach((day,di)=>{
+    html+=`<div class="hm-lbl">${day}</div>`;
+    for(let h=0;h<24;h++){
+      const v=d.hm[di][h];const a=(0.07+Math.min(1,v/mx)*.86).toFixed(2);
+      html+=`<div class="hm-cell" style="background:rgba(0,229,187,${a})" title="${day} ${h}:00 — ${v.toFixed(1)} kWh"></div>`;
+    }
+  });
+  html+='</div>';
+  document.getElementById('hmWrap').innerHTML=html;
+}
+
+function renderFlexibility(d,ean){
+  charts.flex=new Chart(document.getElementById('cFlex'),{type:'line',data:{labels:d.fxL,datasets:[
+    {label:'Flex',data:d.fxS,borderColor:'#a78bfa',backgroundColor:'rgba(167,139,250,0.08)',fill:true,tension:0.4,pointRadius:3,pointBackgroundColor:'#a78bfa',borderWidth:2},
+  ]},options:baseOpts({scales:{x:{ticks:{...TICK_STYLE,maxTicksLimit:7},grid:GRID_STYLE},y:{min:0,max:100,ticks:TICK_STYLE,grid:GRID_STYLE}}})});
+
+  // gauge
+  const pct=ean.pred/100;const r=60,cx=100,cy=100,sw=10;
+  const circ=2*Math.PI*r;const arc=circ*.75;const off=arc*(1-pct);
+  const col=pct>.8?'#00e5bb':pct>.65?'#f5a623':'#ff6b6b';
+  document.getElementById('gaugeBlock').innerHTML=`
+    <svg width="200" height="160" viewBox="0 0 200 160">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="${sw}" stroke-dasharray="${arc}" stroke-dashoffset="0" transform="rotate(135 ${cx} ${cy})"/>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${arc}" stroke-dashoffset="${off}" stroke-linecap="round" transform="rotate(135 ${cx} ${cy})"/>
+      <text x="${cx}" y="${cy+2}" text-anchor="middle" fill="${col}" font-family="Bebas Neue" font-size="34">${ean.pred}%</text>
+      <text x="${cx}" y="${cy+20}" text-anchor="middle" fill="#5a7294" font-family="IBM Plex Mono" font-size="9" letter-spacing="2">PREDICTABILITY</text>
+      <text x="28" y="150" fill="#3a4f66" font-family="IBM Plex Mono" font-size="9">0</text>
+      <text x="162" y="150" fill="#3a4f66" font-family="IBM Plex Mono" font-size="9">100</text>
+    </svg>`;
+
+  const slots=['00–03','03–06','06–09','09–12','12–15','15–18','18–21','21–24'];
+  const col2=v=>v>70?'#00e5bb':v>45?'#f5a623':'#ff6b6b';
+  document.getElementById('flexList').innerHTML=slots.map((s,i)=>`
+    <div class="flex-row">
+      <div class="flex-lbl">${s}</div>
+      <div class="flex-track"><div class="flex-fill" style="width:${d.fxH[i]}%;background:${col2(d.fxH[i])};"></div></div>
+      <div class="flex-val">${d.fxH[i]}</div>
+    </div>`).join('');
+}
+
+// ── SWITCH EAN ────────────────────────────────────────────────────────────────
+let activeTab='forecast';
+function switchEan(ean){
+  renderLeft(ean);
+  renderKPIs(ean);
+  const d=genData(ean);
+  destroyAll();
+  if(activeTab==='forecast')renderForecast(d);
+  else if(activeTab==='anomalies')renderAnomalies(d,ean);
+  else if(activeTab==='profile')renderProfile(d,ean);
+  else if(activeTab==='flexibility')renderFlexibility(d,ean);
+}
+
+// ── TABS ──────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    activeTab=btn.dataset.tab;
+    document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    document.getElementById('panel-'+activeTab).classList.add('active');
+    const sel=document.getElementById('eanSelect');
+    const ean=EANS.find(e=>e.id===sel.value);
+    if(ean){const d=genData(ean);destroyAll();
+      if(activeTab==='forecast')renderForecast(d);
+      else if(activeTab==='anomalies')renderAnomalies(d,ean);
+      else if(activeTab==='profile')renderProfile(d,ean);
+      else if(activeTab==='flexibility')renderFlexibility(d,ean);}
+  });
+});
+
+// ── DROPDOWN ──────────────────────────────────────────────────────────────────
+const sel=document.getElementById('eanSelect');
+EANS.forEach(e=>{
+  const o=document.createElement('option');
+  o.value=e.id;o.textContent=`${e.label} · ${e.id.slice(-6)}`;
+  sel.appendChild(o);
+});
+sel.addEventListener('change',()=>{
+  const ean=EANS.find(e=>e.id===sel.value);
+  if(ean)switchEan(ean);
+});
+
+// ── API MODAL ─────────────────────────────────────────────────────────────────
+let apiBase='',apiLive=false;
+const modal=document.getElementById('modalBg');
+document.getElementById('apiPillBtn').addEventListener('click',()=>modal.classList.add('open'));
+document.getElementById('modalCancel').addEventListener('click',()=>modal.classList.remove('open'));
+modal.addEventListener('click',e=>{if(e.target===modal)modal.classList.remove('open');});
+document.getElementById('modalConnect').addEventListener('click',async()=>{
+  const url=document.getElementById('apiUrlInput').value.trim().replace(/\/+$/,'');
+  const st=document.getElementById('modalStatus');
+  if(!url){st.className='modal-status err';st.textContent='Please enter a URL.';return;}
+  st.className='modal-status';st.textContent='Connecting…';
+  try{
+    const r=await fetch(url+'/api/eans',{headers:{Accept:'application/json'}});
+    if(!r.ok)throw new Error(r.status);
+    apiBase=url;apiLive=true;
+    st.className='modal-status ok';st.textContent='Connected successfully.';
+    document.getElementById('liveDot').classList.add('active');
+    document.getElementById('liveLabel').textContent='LIVE';
+    document.getElementById('footerMode').textContent='● LIVE DATA';
+    document.getElementById('footerMode').style.color='var(--spark)';
+    setTimeout(()=>modal.classList.remove('open'),1200);
+  }catch(e){
+    st.className='modal-status err';st.textContent=`Connection failed: ${e.message}`;
+  }
+});
+
+// ── CLOCK ─────────────────────────────────────────────────────────────────────
+function tick(){
+  document.getElementById('clock').textContent=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+tick();setInterval(tick,1000);
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+switchEan(EANS[0]);
+</script>
+</body>
+</html>
